@@ -495,6 +495,23 @@ body.modal-open { overflow: hidden; }
 
 /* ---------- Journey road ---------- */
 #journey .head { margin-bottom: 0; }
+@media (min-width: 901px) and (min-height: 620px) {
+  #journey > .wrap { position: sticky; top: var(--pin-top, 100px); display: flow-root; }
+  #journey::after { content: ""; display: block; height: var(--travel, 0px); }
+  #journey .road { transition: none; }
+}
+@media (min-width: 901px) and (max-height: 740px) {
+  #journey .road > .stopcard { width: 730px; padding: 12px 18px; }
+  #journey .stopcard h3 { margin: 4px 0; font-size: 1.15rem; }
+  #journey .stopcard p, #journey .stop-bullets li { line-height: 1.35; }
+  #journey .stop-bullets { gap: 4px; }
+  #journey .tl__chips, #journey .tl__skills { margin-top: 6px; }
+}
+@media (max-width: 900px), (max-height: 619px) {
+  #journey .head { margin-bottom: 24px; }
+  #road-list > li { scroll-margin-top: 16px; }
+  #road-list > li.active > .stopcard { outline: 2px solid var(--rose-soft); }
+}
 .road { position: relative; height: 590px; margin-top: -8px; transition: margin-top .4s cubic-bezier(.2,.8,.2,1); }
 .road > .stopcard { top: auto; bottom: 235px; }
 .stopcard {
@@ -820,10 +837,12 @@ body.modal-open { overflow: hidden; }
   .nowcard { padding: 22px 20px 18px; }
   .head--work .arrows { margin-left: 0; }
 
+}
+@media (max-width: 900px), (max-height: 619px) {
   .road { display: none; }
   .road-list { display: block; position: relative; padding-left: 34px; }
   .road-list::before { content: ""; position: absolute; left: 10px; top: 10px; bottom: 10px; border-left: 4px dashed var(--yellow); }
-  .road-list li { position: relative; margin-bottom: 14px; }
+  .road-list > li { position: relative; margin-bottom: 14px; }
   .road-list button { display: block; width: 100%; text-align: left; padding: 6px 0; }
   .road-list button::before {
     content: ""; position: absolute; left: -32px; top: 10px; width: 18px; height: 18px;
@@ -832,10 +851,12 @@ body.modal-open { overflow: hidden; }
   .road-list .active button::before { background: var(--rose); border-color: var(--white); box-shadow: 0 0 0 3px var(--rose); }
   .road-list .mono { display: block; color: var(--soft); font-size: 0.78rem; }
   .road-list b { font-size: 1.02rem; }
-  .road-list .active b, .road-list .active .mono { color: var(--rose); }
+  .road-list .active > button b, .road-list .active > button .mono { color: var(--rose); }
   .road-list .stopcard { position: static; width: auto; margin-top: 10px; }
   .road-list .stopcard__pointer { display: none; }
+}
 
+@media (max-width: 900px) {
   .story { padding: 28px 22px 32px; border-radius: 24px; }
   .story__back { margin-left: 0; }
 }

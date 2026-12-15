@@ -151,18 +151,61 @@ const toast = (() => {
     return MID - AMP * Math.sin((Math.PI * (x - x0)) / d);
   };
 
-  // Keep the card just under the heading: the road moves down for taller cards (and back up for shorter ones)
-  const CARD_BOTTOM = 355; // card's bottom edge, measured from the top of .road (590 - 235 in styles.css)
-  const GAP = 32;          // space between the heading and the card (short screens: --gap in styles.css)
-  function fitCard() {
-    if (!road.offsetParent) return;
-    const gap = parseFloat(getComputedStyle(road).getPropertyValue("--gap")) || GAP;
-    road.style.marginTop = card.offsetHeight - CARD_BOTTOM + gap + "px";
+  const section = $("#journey"), panel = road.parentElement;
+  const nav = $(".nav");
+  let distance = 0, pinTop = 0;
+
+  // Reserve space for the tallest stop so changing jobs never shifts the scroll range.
+  function measureRoad() {
+    const sample = document.createElement("div");
+    sample.className = "stopcard";
+    sample.style.visibility = "hidden";
+    road.append(sample);
+    const heights = stops.map((_, i) => {
+      sample.innerHTML = cardHTML(i);
+      return sample.offsetHeight;
+    });
+    sample.remove();
+    const gap = parseFloat(getComputedStyle(road).getPropertyValue("--gap")) || 24;
+    road.style.marginTop = Math.max(...heights) - 355 + gap + "px";
+    const header = nav.offsetHeight + 12;
+    const room = innerHeight - panel.offsetHeight;
+    pinTop = Math.min(room, Math.max(header, (room + header) / 2));
+    distance = (N - 1) * Math.min(440, Math.max(260, innerHeight * 0.45));
+    section.style.setProperty("--pin-top", pinTop + "px");
+    section.style.setProperty("--travel", distance + "px");
+  }
+
+  function travelStart() {
+    return section.getBoundingClientRect().top + section.clientTop +
+      parseFloat(getComputedStyle(section).paddingTop) - pinTop;
+  }
+
+  function followScroll() {
+    if (dragging) return;
+    if (!W) {
+      const items = [...list.children];
+      const index = items.findLastIndex(item => item.getBoundingClientRect().top <= innerHeight * 0.4);
+      if (active !== Math.max(0, index)) setActive(Math.max(0, index), false);
+      return;
+    }
+    const progress = Math.max(0, Math.min(1, -travelStart() / distance));
+    const step = progress * (N - 1);
+    const index = Math.round(step);
+    if (index !== active) setActive(index, false);
+    const x = xs[0] + (xs[N - 1] - xs[0]) * (reduceMotion ? index : step) / (N - 1);
+    if (x !== handleX) placeHandle(x, false);
+  }
+
+  // Keep manual selection and the next scroll in sync.
+  function selectStop(i) {
+    setActive(i);
+    window.scrollTo({ top: window.scrollY + travelStart() + distance * active / (N - 1), behavior: "instant" });
   }
 
   function layout() {
     W = road.clientWidth;
-    if (!W) return;
+    if (!W) { followScroll(); return; }
 
     const first = (70 / 1248) * W, last = (1178 / 1248) * W;
     xs = stops.map((_, i) => first + (i * (last - first)) / (N - 1));
@@ -181,7 +224,8 @@ const toast = (() => {
 
     placeHandle(xs[active], false);
     placeCard();
-    fitCard();
+    measureRoad();
+    followScroll();
   }
 
   function placeHandle(x, snap) {
@@ -219,13 +263,12 @@ const toast = (() => {
     body.innerHTML = cardHTML(active);
     [...labelsEl.children].forEach((b, j) => b.classList.toggle("active", j === active));
     [...pinsEl.children].forEach((p, j) => p.classList.toggle("passed", j < active));
-    if (active > 0 && hint) hint.hidden = true;
+    if (hint) hint.hidden = active !== 0;
     handle.setAttribute("aria-valuenow", active + 1);
     handle.setAttribute("aria-valuetext", `${stops[active].date} · ${stops[active].name}`);
-    if (snapHandle) placeHandle(xs[active], true);
-    placeCard();
-    if (!dragging) fitCard(); // while dragging, the road stays put; it settles on release
-    renderList();
+    if (W && snapHandle) placeHandle(xs[active], true);
+    if (W) placeCard();
+    [...list.children].forEach((li, j) => li.classList.toggle("active", j === active));
   }
 
   // Drag
@@ -247,8 +290,7 @@ const toast = (() => {
     if (!dragging) return;
     dragging = false;
     handle.style.cursor = "";
-    placeHandle(xs[active], true);
-    fitCard();
+    selectStop(active);
   };
   handle.addEventListener("pointerup", end);
   handle.addEventListener("pointercancel", end);
@@ -256,10 +298,10 @@ const toast = (() => {
   // Keyboard
   handle.addEventListener("keydown", (e) => {
     const k = e.key;
-    if (k === "ArrowRight" || k === "ArrowUp") setActive(active + 1);
-    else if (k === "ArrowLeft" || k === "ArrowDown") setActive(active - 1);
-    else if (k === "Home") setActive(0);
-    else if (k === "End") setActive(N - 1);
+    if (k === "ArrowRight" || k === "ArrowUp") selectStop(active + 1);
+    else if (k === "ArrowLeft" || k === "ArrowDown") selectStop(active - 1);
+    else if (k === "Home") selectStop(0);
+    else if (k === "End") selectStop(N - 1);
     else return;
     e.preventDefault();
   });
@@ -267,27 +309,23 @@ const toast = (() => {
   // Click a stop label
   labelsEl.addEventListener("click", (e) => {
     const b = e.target.closest("button");
-    if (b) setActive(+b.dataset.i);
+    if (b) selectStop(+b.dataset.i);
   });
 
-  // Mobile: vertical list with the card under the selected stop
-  function renderList() {
-    list.innerHTML = stops
-      .map((s, i) => `<li class="${i === active ? "active" : ""}">
-        <button type="button" data-i="${i}"><span class="mono">${s.date}</span><b>${s.name}</b></button>
-        ${i === active ? `<div class="stopcard">${cardHTML(i)}</div>` : ""}
-      </li>`)
-      .join("");
-  }
-  list.addEventListener("click", (e) => {
-    const b = e.target.closest("button");
-    if (b) setActive(+b.dataset.i);
+  // Phones use a continuous timeline so longer entries remain fully readable.
+  list.innerHTML = stops.map((s, i) => `
+    <li><button type="button" data-i="${i}"><span class="mono">${s.date}</span><b>${s.name}</b></button>
+    <div class="stopcard">${cardHTML(i)}</div></li>`).join("");
+  list.addEventListener("click", e => {
+    const button = e.target.closest("button");
+    if (button) button.parentElement.scrollIntoView({ block: "start", behavior: reduceMotion ? "instant" : "smooth" });
   });
 
+  setActive(0, false);
+  window.addEventListener("scroll", followScroll, { passive: true });
   window.addEventListener("resize", layout);
   if (document.fonts) document.fonts.ready.then(layout);
   layout();
-  setActive(0);
 })();
 
 /* =========================================================
@@ -983,12 +1021,7 @@ function wireFlipCards(container, openFn) {
     () => { const r = rect("#right-now .head"); return r && r.top; },
     () => { const r = rect("#now-board"); return r && r.bottom; });
 
-  // Journey: heading + open card + road and its labels.
-  // If a tall card is open and it can't all fit, the road stays in view and the heading tucks under the nav.
-  centreLink("#journey",
-    () => { const r = rect("#journey .head"); return r && r.top; },
-    () => { const l = rect("#road-labels button"); return l && l.bottom; },
-    "bottom");
+  // The native #journey anchor returns to the start of the scroll track.
 })();
 
 /* =========================================================
